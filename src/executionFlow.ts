@@ -38,7 +38,11 @@ function cleanupFile(
   filePath: string
 ): void {
   if (existsSyncFn(filePath)) {
-    unlinkSyncFn(filePath);
+    try {
+      unlinkSyncFn(filePath);
+    } catch {
+      // Silently ignore unlink errors during cleanup
+    }
   }
 }
 
