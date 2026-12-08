@@ -11,7 +11,9 @@
     "start": "node dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "preview": "npm run build && node scripts/preview.mjs"
+    "preview": "npm run build && node scripts/preview.mjs",
+    "install:mcp": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1",
+    "uninstall:mcp": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall.ps1"
   },
   "repository": {
     "type": "git",

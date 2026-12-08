@@ -6,13 +6,25 @@ The dialog shows: agent, model, thread, working directory, the agent's stated re
 
 `run_as_admin` takes `command`, `reason`, `cwd`, `agent`, `model` and `thread`, all required. The agent fills in the last four itself, so treat them as self-reported, not verified. Add a rule to your agent instructions telling it to fill them in honestly.
 
-## Try the dialog
+## Install
 
 ```
-npm install
-npm run preview              # random sample, real dialog, nothing is elevated
-npm run preview -- dark 2    # theme (light|dark) and sample index 0-3
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1               # build + register with Claude Code / Codex if found
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -PrintConfig  # just print the MCP JSON for other clients
 ```
+
+Add `-SilenceUac` from an elevated shell to also silence the real UAC prompt. The old value is saved, and `scripts\uninstall.ps1` restores it and removes the registration. Then paste [docs/AGENT_RULES.md](docs/AGENT_RULES.md) into your agent instructions.
+
+## Test
+
+1. `npm test`: unit tests, no UI.
+2. `npm run preview`: the real dialog, nothing elevated. `npm run preview -- dark 2` picks the theme (light or dark) and a sample (0-3).
+   - Wait 1.5 s: the buttons enable.
+   - Press keys right after it opens: nothing should happen.
+   - Click No: output says "Execution denied by user."
+   - Click Yes: the sample runs as your normal user.
+3. Elevated run: ask your agent to "use run_as_admin to run `whoami /groups | findstr High`". After you click Yes the output should contain `High Mandatory Level`. A normal shell shows `Medium`.
+4. Denial: ask for something and click No. The agent should report the denial and not retry.
 
 ## Using it without the real UAC prompt
 
