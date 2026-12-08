@@ -3,9 +3,13 @@
   Removes the MCP registration and restores the UAC setting saved by install.ps1 -SilenceUac.
 #>
 [CmdletBinding()]
-param([string]$Name = 'agent-admin-gate')
+param([string]$Name = 'agent-admin-gate', [switch]$NoPause)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_common.ps1')
+Start-SetupLog
+trap { Stop-WithError $_ }
+
 $root = Split-Path -Parent $PSScriptRoot
 $policyKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 $backupFile = Join-Path $root '.uac-backup.json'
@@ -27,3 +31,4 @@ if (Test-Path -LiteralPath $backupFile) {
 } else {
     Write-Host 'No saved UAC setting, leaving it unchanged.'
 }
+Complete-Setup

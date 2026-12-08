@@ -20,10 +20,16 @@ param(
     [switch]$SilenceUac,
     [switch]$PrintConfig,
     [switch]$SkipBuild,
-    [string]$Name = 'agent-admin-gate'
+    [string]$Name = 'agent-admin-gate',
+    # Do not wait for Enter at the end or on errors.
+    [switch]$NoPause
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_common.ps1')
+Start-SetupLog
+trap { Stop-WithError $_ }
+
 $root = Split-Path -Parent $PSScriptRoot
 $entry = Join-Path $root 'dist\index.js'
 $policyKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
@@ -103,3 +109,4 @@ if ($SilenceUac) {
 
 Write-Host "`nNext: restart your agent client, then tell it to use the run_as_admin tool (see docs\AGENT_RULES.md)." -ForegroundColor Cyan
 Write-Host 'Try the dialog without elevation: npm run preview'
+Complete-Setup
