@@ -4,6 +4,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   NO_OUTPUT_MESSAGE,
   USER_DENIED_MESSAGE,
+  type ApprovalContext,
   type ExecutionDeps,
 } from "./types.js";
 import {
@@ -21,6 +22,7 @@ export type RunAsAdminDeps = Partial<
 
 export async function runAsAdmin(
   command: string,
+  context: ApprovalContext,
   deps: RunAsAdminDeps = {}
 ): Promise<ToolResult> {
   const { assertWindowsFn, ...executionDeps } = deps;
@@ -34,11 +36,13 @@ export async function runAsAdmin(
       prepareExecution: ({ paths }) => ({
         auxiliaryFiles: [
           { path: paths.wrapperFile, content: buildWrapperScript() },
+          { path: paths.metaFile, content: JSON.stringify(context) },
         ],
         invocation: buildWrapperInvocation(
           paths.wrapperFile,
           paths.payloadFile,
-          paths.outputFile
+          paths.outputFile,
+          paths.metaFile
         ),
       }),
     },

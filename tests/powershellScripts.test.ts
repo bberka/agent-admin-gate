@@ -19,8 +19,11 @@ describe("powershellScripts", () => {
     const script = buildWrapperScript();
 
     expect(script).toContain("Add-Type -AssemblyName PresentationFramework");
-    expect(script).toContain("[System.Windows.MessageBox]::Show");
-    expect(script).toContain("Security Approval Required");
+    expect(script).toContain("Windows.Markup.XamlReader");
+    expect(script).toContain("User Account Control");
+    expect(script).toContain("Agent");
+    expect(script).toContain("Running in");
+    expect(script).toContain("Reason");
     expect(script).toContain("-Verb RunAs");
     expect(script).toContain("Execution denied by user.");
   });
@@ -28,8 +31,8 @@ describe("powershellScripts", () => {
   it("buildWrapperScript dot-sources payload in runner", () => {
     const script = buildWrapperScript();
 
-    expect(script).toContain(". `$PayloadFile");
-    expect(script).toContain("Out-File -LiteralPath `$OutputFile");
+    expect(script).toContain(". $PayloadFile");
+    expect(script).toContain("Out-File -LiteralPath $OutputFile");
   });
 
   it("buildWrapperInvocation passes file arguments", () => {

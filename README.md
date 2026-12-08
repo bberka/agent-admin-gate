@@ -1,3 +1,25 @@
+# agent-admin-gate
+
+Fork of [Jon2G/cursor_admin_mcp](https://github.com/Jon2G/cursor_admin_mcp). On Windows, `run_as_admin` now shows a UAC-styled approval dialog that tells you who is asking and why, instead of a bare Yes/No box.
+
+The dialog shows: agent, model, thread, working directory, the agent's stated reason, and the exact command. It follows your Windows light/dark setting. The buttons stay disabled for 1.5 s and nothing is focused, so a stray keystroke cannot approve it. Esc or closing the window denies.
+
+`run_as_admin` takes `command`, `reason`, `cwd`, `agent`, `model` and `thread`, all required. The agent fills in the last four itself, so treat them as self-reported, not verified. Add a rule to your agent instructions telling it to fill them in honestly.
+
+## Try the dialog
+
+```
+npm install
+npm run preview              # random sample, real dialog, nothing is elevated
+npm run preview -- dark 2    # theme (light|dark) and sample index 0-3
+```
+
+## Using it without the real UAC prompt
+
+Set `ConsentPromptBehaviorAdmin` to `0` under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` (or Local Security Policy: "Elevate without prompting"). Do not set `EnableLUA=0`. With that, this dialog is the only prompt. The gate only covers agents that go through this tool: any process can then elevate silently by other means.
+
+---
+
 # cursor_admin_mcp
 
 [![cursor_admin_mcp MCP server](https://glama.ai/mcp/servers/Jon2G/cursor_admin_mcp/badges/score.svg)](https://glama.ai/mcp/servers/Jon2G/cursor_admin_mcp)

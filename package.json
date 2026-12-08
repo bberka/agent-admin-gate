@@ -1,5 +1,5 @@
 {
-  "name": "cursor_admin_mcp",
+  "name": "agent-admin-gate",
   "version": "1.2.0",
   "description": "Secure MCP server requiring UI approval for elevated commands on Windows, Linux, and macOS",
   "type": "module",
@@ -10,7 +10,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "preview": "npm run build && node scripts/preview.mjs"
   },
   "repository": {
     "type": "git",

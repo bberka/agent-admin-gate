@@ -8,6 +8,13 @@ import {
 
 const TEST_TEMP_DIR = join("/tmp", "cursor_admin_mcp_test");
 const TEST_ID = "test";
+const CTX = {
+  reason: "test reason",
+  cwd: "C:\work",
+  agent: "TestAgent",
+  model: "test-model",
+  thread: "test thread",
+};
 
 function tempPaths(id = TEST_ID) {
   const payloadFile = join(TEST_TEMP_DIR, `mcp_payload_${id}.ps1`);
@@ -29,7 +36,7 @@ function baseDeps(overrides: Parameters<typeof runAsAdmin>[1] = {}) {
 
 describe("runAsAdmin", () => {
   it("returns error on non-Windows platforms", async () => {
-    const result = await runAsAdmin("Write-Output test", {
+    const result = await runAsAdmin("Write-Output test", CTX, {
       assertWindowsFn: () => {
         throw new Error(
           "run_as_admin is only supported on Windows (win32). Current platform: linux"
@@ -49,7 +56,7 @@ describe("runAsAdmin", () => {
       [paths.outputFile, "hello from admin"],
     ]);
 
-    const result = await runAsAdmin("Write-Output hello", {
+    const result = await runAsAdmin("Write-Output hello", CTX, {
       ...baseDeps(),
       writeFileSyncFn: (path: string, data: string) => {
         writtenFiles.set(String(path), String(data));
@@ -67,6 +74,7 @@ describe("runAsAdmin", () => {
     expect(result.content[0]?.text).toBe("hello from admin");
     expect(writtenFiles.get(paths.payloadFile)).toBe("Write-Output hello");
     expect(writtenFiles.get(paths.wrapperFile)).toContain("param(");
+    expect(JSON.parse(writtenFiles.get(join(TEST_TEMP_DIR, `mcp_meta_${TEST_ID}.json`)) ?? "{}")).toEqual(CTX);
   });
 
   it("returns user denial message without error flag", async () => {
@@ -76,7 +84,7 @@ describe("runAsAdmin", () => {
       [paths.outputFile, USER_DENIED_MESSAGE],
     ]);
 
-    const result = await runAsAdmin("Get-Service", {
+    const result = await runAsAdmin("Get-Service", CTX, {
       ...baseDeps(),
       writeFileSyncFn: () => undefined,
       existsSyncFn: (path: string) => files.has(String(path)),
@@ -90,7 +98,7 @@ describe("runAsAdmin", () => {
   });
 
   it("returns no-output message when log file is missing", async () => {
-    const result = await runAsAdmin("Write-Output test", {
+    const result = await runAsAdmin("Write-Output test", CTX, {
       ...baseDeps(),
       writeFileSyncFn: () => undefined,
       existsSyncFn: () => false,
@@ -107,7 +115,7 @@ describe("runAsAdmin", () => {
       killed: true,
     });
 
-    const result = await runAsAdmin("Start-Sleep 999", {
+    const result = await runAsAdmin("Start-Sleep 999", CTX, {
       ...baseDeps(),
       writeFileSyncFn: () => undefined,
       existsSyncFn: () => false,
@@ -132,7 +140,7 @@ describe("runAsAdmin", () => {
     ]);
     const deleted: string[] = [];
 
-    await runAsAdmin("Write-Output test", {
+    await runAsAdmin("Write-Output test", CTX, {
       ...baseDeps(),
       writeFileSyncFn: (path: string) => {
         files.add(String(path));

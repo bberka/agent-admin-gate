@@ -28,6 +28,32 @@ server.registerTool(
         .describe(
           "Valid PowerShell to run elevated after user approval (e.g. 'Get-Service spooler'). Not cmd.exe or bash."
         ),
+      reason: z
+        .string()
+        .min(1)
+        .describe(
+          "Plain-language explanation of what this command does and why admin rights are needed. Shown to the user in the approval dialog."
+        ),
+      cwd: z
+        .string()
+        .min(1)
+        .describe(
+          "Absolute path of the directory the agent is working in. The command also runs from here."
+        ),
+      agent: z
+        .string()
+        .min(1)
+        .describe("Name of the calling agent or tool, e.g. 'Claude Code', 'Codex'."),
+      model: z
+        .string()
+        .min(1)
+        .describe("Exact model the agent is running on. Write 'unknown' if you do not know."),
+      thread: z
+        .string()
+        .min(1)
+        .describe(
+          "Title or id of the conversation/thread this request belongs to. Write 'unknown' if you do not know."
+        ),
     }),
     outputSchema: elevatedOutputSchema,
     annotations: {
@@ -35,7 +61,10 @@ server.registerTool(
       title: "Run PowerShell as Administrator",
     },
   },
-  async ({ command }) => withStructuredOutput(await runAsAdmin(command))
+  async ({ command, reason, cwd, agent, model, thread }) =>
+    withStructuredOutput(
+      await runAsAdmin(command, { reason, cwd, agent, model, thread })
+    )
 );
 
 server.registerTool(

@@ -100,8 +100,15 @@ export function buildExecutionPaths(
   const payloadFile = join(tempDir, `mcp_payload_${uniqueId}.${payloadExtension}`);
   const wrapperFile = join(tempDir, `mcp_wrapper_${uniqueId}.${payloadExtension}`);
   const outputFile = join(tempDir, `mcp_output_${uniqueId}.log`);
+  const metaFile = join(tempDir, `mcp_meta_${uniqueId}.json`);
   const runnerFile = `${payloadFile}${runnerExtension}`;
-  const paths: ExecutionPaths = { payloadFile, wrapperFile, outputFile, runnerFile };
+  const paths: ExecutionPaths = {
+    payloadFile,
+    metaFile,
+    wrapperFile,
+    outputFile,
+    runnerFile,
+  };
 
   if (askpassExtension) {
     paths.askpassFile = join(tempDir, `mcp_askpass_${uniqueId}.${askpassExtension}`);
@@ -148,6 +155,7 @@ export async function executeWithApproval(
 
     cleanupPaths = [
       paths.payloadFile,
+      paths.metaFile,
       paths.wrapperFile,
       paths.outputFile,
       paths.runnerFile,

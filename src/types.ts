@@ -25,8 +25,17 @@ export type ExecutionDeps = {
   timeoutMs: number;
 };
 
+export type ApprovalContext = {
+  reason: string;
+  cwd: string;
+  agent: string;
+  model: string;
+  thread: string;
+};
+
 export type ExecutionPaths = {
   payloadFile: string;
+  metaFile: string;
   wrapperFile: string;
   outputFile: string;
   runnerFile: string;
