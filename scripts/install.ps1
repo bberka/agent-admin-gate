@@ -68,13 +68,15 @@ if ($PrintConfig) {
     Write-Host $json
 } else {
     $registered = @()
+    # claude/codex print to stderr when nothing is registered yet; don't treat that as fatal.
+    $ErrorActionPreference = 'Continue'
     if (Get-Command claude -ErrorAction SilentlyContinue) {
-        & claude mcp remove --scope user $Name 2>$null | Out-Null
+        & claude mcp remove --scope user $Name 2>&1 | Out-Null
         & claude mcp add --scope user $Name -- node $entry
         if ($LASTEXITCODE -eq 0) { $registered += 'Claude Code' }
     }
     if (Get-Command codex -ErrorAction SilentlyContinue) {
-        & codex mcp remove $Name 2>$null | Out-Null
+        & codex mcp remove $Name 2>&1 | Out-Null
         & codex mcp add $Name -- node $entry
         if ($LASTEXITCODE -eq 0) { $registered += 'Codex' }
     }
@@ -84,6 +86,8 @@ if ($PrintConfig) {
         Write-Host 'No client CLI found (claude, codex). Use -PrintConfig and paste the JSON into your client.' -ForegroundColor Yellow
     }
 }
+
+$ErrorActionPreference = 'Stop'
 
 # 3. Optionally silence real UAC
 if ($SilenceUac) {

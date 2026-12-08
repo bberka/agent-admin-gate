@@ -10,9 +10,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $policyKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 $backupFile = Join-Path $root '.uac-backup.json'
 
-if (Get-Command claude -ErrorAction SilentlyContinue) { & claude mcp remove --scope user $Name 2>$null | Out-Null; Write-Host 'Removed from Claude Code.' }
-if (Get-Command codex -ErrorAction SilentlyContinue) { & codex mcp remove $Name 2>$null | Out-Null; Write-Host 'Removed from Codex.' }
+$ErrorActionPreference = 'Continue'
+if (Get-Command claude -ErrorAction SilentlyContinue) { & claude mcp remove --scope user $Name 2>&1 | Out-Null; Write-Host 'Removed from Claude Code.' }
+if (Get-Command codex -ErrorAction SilentlyContinue) { & codex mcp remove $Name 2>&1 | Out-Null; Write-Host 'Removed from Codex.' }
 
+$ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $backupFile) {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
