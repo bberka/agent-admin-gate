@@ -1,22 +1,29 @@
 <#
 .SYNOPSIS
-  Builds agent-admin-gate and registers it as an MCP server.
+  Builds agent-admin-gate and registers it as an MCP server in your coding agents.
 
 .DESCRIPTION
   1. Checks Node 20+ and runs npm install + npm run build.
-  2. Registers the server with every client CLI it finds (Claude Code, Codex).
-     Use -PrintConfig to just print the JSON for other clients.
+  2. Registers the server with the `add-mcp` tool (npx add-mcp), which knows the config
+     format of Claude Code, Codex, Gemini CLI, OpenCode, Pi, Cursor, VS Code, Zed and
+     many more. By default it detects installed agents and asks which ones.
+       -All            register with every supported agent, no questions
+       -Agents a,b     register only with these (names from `npx add-mcp list-agents`)
+       -PrintConfig    do not register, just print the JSON for other clients
   3. With -SilenceUac, sets ConsentPromptBehaviorAdmin=0 so this tool's dialog is
      the only prompt. Needs an elevated shell. The previous value is saved and
      scripts\uninstall.ps1 restores it.
 
 .EXAMPLE
-  .\scripts\install.ps1
+  .\scripts\install.ps1                          # pick agents interactively
+  .\scripts\install.ps1 -All                     # every agent, no prompts
+  .\scripts\install.ps1 -Agents claude-code,codex,pi
   .\scripts\install.ps1 -SilenceUac
-  .\scripts\install.ps1 -PrintConfig
 #>
 [CmdletBinding()]
 param(
+    [switch]$All,
+    [string[]]$Agents,
     [switch]$SilenceUac,
     [switch]$PrintConfig,
     [switch]$SkipBuild,
@@ -57,8 +64,11 @@ if (-not (Test-Path -LiteralPath $entry)) { throw "Build output missing: $entry.
 Write-Host "Server entry: $entry" -ForegroundColor Green
 
 # 2. Register with MCP clients
-$escaped = $entry -replace '\\', '\\'
-$json = @"
+$forward = $entry -replace '\\', '/'
+if ($PrintConfig) {
+    $escaped = $entry -replace '\\', '\\'
+    Write-Host "`nAdd this to your client's MCP config:`n"
+    Write-Host @"
 {
   "mcpServers": {
     "$Name": {
@@ -68,50 +78,19 @@ $json = @"
   }
 }
 "@
-
-if ($PrintConfig) {
-    Write-Host "`nAdd this to your client's MCP config:`n"
-    Write-Host $json
 } else {
-    $registered = @()
-    # claude/codex print to stderr when nothing is registered yet; don't treat that as fatal.
-    $ErrorActionPreference = 'Continue'
-    if (Get-Command claude -ErrorAction SilentlyContinue) {
-        & claude mcp remove --scope user $Name 2>&1 | Out-Null
-        & claude mcp add --scope user $Name -- node $entry
-        if ($LASTEXITCODE -eq 0) { $registered += 'Claude Code' }
-    }
-    if (Get-Command codex -ErrorAction SilentlyContinue) {
-        & codex mcp remove $Name 2>&1 | Out-Null
-        & codex mcp add $Name -- node $entry
-        if ($LASTEXITCODE -eq 0) { $registered += 'Codex' }
-    }
-    if (Get-Command gemini -ErrorAction SilentlyContinue) {
-        & gemini mcp remove --scope user $Name 2>&1 | Out-Null
-        & gemini mcp add --scope user $Name node $entry
-        if ($LASTEXITCODE -eq 0) { $registered += 'Gemini CLI' }
-    }
-    $opencodeConfig = Join-Path $env:USERPROFILE '.config\opencode\opencode.jsonc'
-    if (Test-Path -LiteralPath $opencodeConfig) {
-        # Plain JSON config (no comments) can be edited safely; skip anything else.
-        try {
-            $cfg = Get-Content -LiteralPath $opencodeConfig -Raw | ConvertFrom-Json
-            if (-not $cfg.PSObject.Properties['mcp']) { $cfg | Add-Member -NotePropertyName mcp -NotePropertyValue ([pscustomobject]@{}) }
-            $cfg.mcp | Add-Member -NotePropertyName $Name -NotePropertyValue ([pscustomobject]@{ type = 'local'; command = @('node', $entry); enabled = $true }) -Force
-            $cfg | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $opencodeConfig -Encoding utf8
-            $registered += 'OpenCode'
-        } catch {
-            Write-Host "OpenCode config has comments or is not plain JSON; add the server by hand (see -PrintConfig). $($_.Exception.Message)" -ForegroundColor Yellow
-        }
-    }
-    if ($registered.Count -gt 0) {
-        Write-Host "Registered with: $($registered -join ', ')" -ForegroundColor Green
-    } else {
-        Write-Host 'No client CLI found (claude, codex). Use -PrintConfig and paste the JSON into your client.' -ForegroundColor Yellow
-    }
-}
+    $addArgs = @('-y', 'add-mcp@latest', "node $forward", '--name', $Name, '--global')
+    if ($All) { $addArgs += @('--all', '--yes') }
+    # `powershell -File x.ps1 -Agents a,b` passes "a,b" as one string, so split it here.
+    $Agents = @($Agents | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+    if ($Agents) { $addArgs += '--yes' }
+    foreach ($a in $Agents) { $addArgs += @('--agent', $a) }
+    if (-not $All -and -not $Agents) { Write-Host 'Choose the agents to register with (Space selects, Enter confirms):' -ForegroundColor Cyan }
 
-$ErrorActionPreference = 'Stop'
+    & npx @addArgs
+    if ($LASTEXITCODE -ne 0) { throw "add-mcp failed (exit $LASTEXITCODE). Try -PrintConfig and add the server by hand." }
+    Write-Host 'Not covered by add-mcp: T3 Code. Add it in T3 Code settings (MCP servers) or ask an agent there to do it.' -ForegroundColor Yellow
+}
 
 # 3. Optionally silence real UAC
 if ($SilenceUac) {
@@ -125,6 +104,6 @@ if ($SilenceUac) {
     Write-Host 'Only agents that go through agent-admin-gate are gated. Any other process can now elevate without a prompt.' -ForegroundColor Yellow
 }
 
-Write-Host "`nNext: restart your agent client, then tell it to use the run_as_admin tool (see docs\AGENT_RULES.md)." -ForegroundColor Cyan
+Write-Host "`nNext: restart your agent clients, then tell them to use the run_as_admin tool (see docs\AGENT_RULES.md)." -ForegroundColor Cyan
 Write-Host 'Try the dialog without elevation: npm run preview'
 Complete-Setup

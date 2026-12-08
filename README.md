@@ -9,9 +9,13 @@ The dialog shows: agent, model, thread, working directory, the agent's stated re
 ## Install
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1               # build + register with Claude Code / Codex if found
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -PrintConfig  # just print the MCP JSON for other clients
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1                     # build, then pick agents from a list
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -All                # every supported agent, no questions
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Agents claude-code,codex,pi
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -PrintConfig        # just print the MCP JSON
 ```
+
+Registration uses [add-mcp](https://www.npmjs.com/package/add-mcp) (`npx add-mcp list-agents` shows the names): Claude Code, Codex, Gemini CLI, OpenCode, Pi, Cursor, VS Code, Zed and more. T3 Code is not covered; add it in T3's MCP settings.
 
 Add `-SilenceUac` from an elevated shell to also silence the real UAC prompt. The old value is saved, and `scripts\uninstall.ps1` restores it and removes the registration. Then paste [docs/AGENT_RULES.md](docs/AGENT_RULES.md) into your agent instructions.
 
