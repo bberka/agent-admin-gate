@@ -86,6 +86,24 @@ if ($PrintConfig) {
         & codex mcp add $Name -- node $entry
         if ($LASTEXITCODE -eq 0) { $registered += 'Codex' }
     }
+    if (Get-Command gemini -ErrorAction SilentlyContinue) {
+        & gemini mcp remove --scope user $Name 2>&1 | Out-Null
+        & gemini mcp add --scope user $Name node $entry
+        if ($LASTEXITCODE -eq 0) { $registered += 'Gemini CLI' }
+    }
+    $opencodeConfig = Join-Path $env:USERPROFILE '.config\opencode\opencode.jsonc'
+    if (Test-Path -LiteralPath $opencodeConfig) {
+        # Plain JSON config (no comments) can be edited safely; skip anything else.
+        try {
+            $cfg = Get-Content -LiteralPath $opencodeConfig -Raw | ConvertFrom-Json
+            if (-not $cfg.PSObject.Properties['mcp']) { $cfg | Add-Member -NotePropertyName mcp -NotePropertyValue ([pscustomobject]@{}) }
+            $cfg.mcp | Add-Member -NotePropertyName $Name -NotePropertyValue ([pscustomobject]@{ type = 'local'; command = @('node', $entry); enabled = $true }) -Force
+            $cfg | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $opencodeConfig -Encoding utf8
+            $registered += 'OpenCode'
+        } catch {
+            Write-Host "OpenCode config has comments or is not plain JSON; add the server by hand (see -PrintConfig). $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
     if ($registered.Count -gt 0) {
         Write-Host "Registered with: $($registered -join ', ')" -ForegroundColor Green
     } else {
