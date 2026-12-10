@@ -76,11 +76,21 @@ function Center-OnPrimaryDisplay($win) {
     $win.Top = $script:lockedTop
 }
 
-function Set-BackdropsOnTop($backdrops) {
+function Sync-BackdropZOrder($backdrops, $win) {
+    Set-AlwaysOnTop $win
+    if (-not $backdrops -or $backdrops.Count -eq 0) { return }
+    $winHandle = [IntPtr](-1)
+    if ($win) {
+        try {
+            $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+            if ($h -ne [IntPtr]::Zero) { $winHandle = $h }
+        } catch {}
+    }
     foreach ($entry in $backdrops) {
         try {
             $b = $entry.Bounds
-            [void][Native.Win32]::SetWindowPos($entry.Form.Handle, [IntPtr](-1), $b.X, $b.Y, $b.Width, $b.Height, 0x0050)
+            # Place each backdrop in the topmost band immediately behind the dialog without activating it.
+            [void][Native.Win32]::SetWindowPos($entry.Form.Handle, $winHandle, $b.X, $b.Y, $b.Width, $b.Height, 0x0050)
         } catch {}
     }
 }
@@ -254,13 +264,13 @@ if ($Backdrop) {
         $f.BackColor = [System.Drawing.Color]::Black
         $f.Opacity = 0.65
         $f.ShowInTaskbar = $false
-        $f.TopMost = $true
-        $f.Add_Activated({ Set-AlwaysOnTop $window })
-        $f.Add_MouseDown({ Set-AlwaysOnTop $window })
-        $f.Show()
+        $f.TopMost = $false
+        $f.Add_Activated({ Sync-BackdropZOrder $backdrops $window })
+        $f.Add_MouseDown({ Sync-BackdropZOrder $backdrops $window })
+        # Create the native handle ahead of time, but keep hidden until the WPF dialog has rendered.
+        [void]$f.Handle
         $backdrops += @{ Form = $f; Bounds = $screen.Bounds }
     }
-    Set-BackdropsOnTop $backdrops
 }
 
 $script:lockedLeft = $null
@@ -279,8 +289,8 @@ $window.Add_SourceInitialized({
 })
 $window.Add_ContentRendered({
     Center-OnPrimaryDisplay $window
-    if ($backdrops.Count -gt 0) { Set-BackdropsOnTop $backdrops }
-    Set-AlwaysOnTop $window
+    Sync-BackdropZOrder $backdrops $window
+    try { [void]$window.Activate() } catch {}
 })
 $window.Add_LocationChanged({
     if ($null -ne $script:lockedLeft -and $null -ne $script:lockedTop) {
@@ -291,8 +301,7 @@ $window.Add_LocationChanged({
     }
 })
 $window.Add_Deactivated({
-    if ($backdrops.Count -gt 0) { Set-BackdropsOnTop $backdrops }
-    Set-AlwaysOnTop $window
+    Sync-BackdropZOrder $backdrops $window
 })
 
 # Buttons stay disabled briefly so a stray keystroke or click aimed at another
@@ -313,8 +322,7 @@ if ($AutoCancelSeconds -gt 0 -or $Backdrop) {
     $countdownTimer = New-Object System.Windows.Threading.DispatcherTimer
     $countdownTimer.Interval = [TimeSpan]::FromSeconds(1)
     $countdownTimer.Add_Tick({
-        if ($backdrops.Count -gt 0) { Set-BackdropsOnTop $backdrops }
-        Set-AlwaysOnTop $window
+        Sync-BackdropZOrder $backdrops $window
         if ($AutoCancelSeconds -gt 0) {
             $script:remainingSeconds--
             if ($script:remainingSeconds -le 0) {
