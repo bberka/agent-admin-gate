@@ -1,5 +1,6 @@
 import { McpServer, StdioServerTransport } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
+import { resolveWindowsDialogOptions } from "./config.js";
 import { runAsRoot } from "./runAsRoot.js";
 import { runAsAdmin } from "./runAsAdmin.js";
 import {
@@ -7,6 +8,11 @@ import {
   elevatedToolAnnotations,
   withStructuredOutput,
 } from "./toolDefinitions.js";
+
+const dialogOptions = resolveWindowsDialogOptions(
+  process.env,
+  process.argv.slice(2)
+);
 
 const server = new McpServer(
   { name: "secure-admin-mcp", version: "1.2.0" },
@@ -63,7 +69,11 @@ server.registerTool(
   },
   async ({ command, reason, cwd, agent, model, thread }) =>
     withStructuredOutput(
-      await runAsAdmin(command, { reason, cwd, agent, model, thread })
+      await runAsAdmin(
+        command,
+        { reason, cwd, agent, model, thread },
+        { dialogOptions }
+      )
     )
 );
 

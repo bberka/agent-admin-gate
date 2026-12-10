@@ -25,7 +25,7 @@ function tempPaths(id = TEST_ID) {
   return { payloadFile, wrapperFile, outputFile, runnerFile };
 }
 
-function baseDeps(overrides: Parameters<typeof runAsAdmin>[1] = {}) {
+function baseDeps(overrides: Parameters<typeof runAsAdmin>[2] = {}) {
   return {
     assertWindowsFn: () => undefined,
     randomUuidFn: () => TEST_ID,
@@ -56,6 +56,7 @@ describe("runAsAdmin", () => {
       [paths.outputFile, "hello from admin"],
     ]);
 
+    const execSyncFn = vi.fn();
     const result = await runAsAdmin("Write-Output hello", CTX, {
       ...baseDeps(),
       writeFileSyncFn: (path: string, data: string) => {
@@ -64,7 +65,7 @@ describe("runAsAdmin", () => {
       },
       existsSyncFn: (path: string) => files.has(String(path)),
       readFileSyncFn: (path: string) => fileContents.get(String(path)) ?? "",
-      execSyncFn: vi.fn(),
+      execSyncFn,
       unlinkSyncFn: (path: string) => {
         files.delete(String(path));
       },
@@ -72,9 +73,52 @@ describe("runAsAdmin", () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0]?.text).toBe("hello from admin");
+    expect(execSyncFn).toHaveBeenCalledWith(
+      expect.stringContaining("-WindowStyle Hidden"),
+      expect.objectContaining({ windowsHide: true })
+    );
     expect(writtenFiles.get(paths.payloadFile)).toBe("Write-Output hello");
     expect(writtenFiles.get(paths.wrapperFile)).toContain("param(");
     expect(JSON.parse(writtenFiles.get(join(TEST_TEMP_DIR, `mcp_meta_${TEST_ID}.json`)) ?? "{}")).toEqual(CTX);
+  });
+
+  it("returns error flag when dialog auto-cancels", async () => {
+    const paths = tempPaths();
+    const files = new Set<string>([paths.outputFile]);
+    const fileContents = new Map<string, string>([
+      [paths.outputFile, "Execution auto-canceled: no response within 30s."],
+    ]);
+
+    const result = await runAsAdmin("Get-Service", CTX, {
+      ...baseDeps(),
+      writeFileSyncFn: () => undefined,
+      existsSyncFn: (path: string) => files.has(String(path)),
+      readFileSyncFn: (path: string) => fileContents.get(String(path)) ?? "",
+      execSyncFn: vi.fn(),
+      unlinkSyncFn: () => undefined,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe(
+      "Execution auto-canceled: no response within 30s."
+    );
+  });
+
+  it("forwards custom dialog options to wrapper invocation", async () => {
+    const execSyncFn = vi.fn();
+
+    await runAsAdmin("Get-Date", CTX, {
+      ...baseDeps({ dialogOptions: { backdrop: false, autoCancelSeconds: 60 } }),
+      writeFileSyncFn: () => undefined,
+      existsSyncFn: () => false,
+      readFileSyncFn: () => "",
+      execSyncFn,
+      unlinkSyncFn: () => undefined,
+    });
+
+    const invocation = String(execSyncFn.mock.calls[0]?.[0] ?? "");
+    expect(invocation).not.toContain("-Backdrop");
+    expect(invocation).toContain("-AutoCancelSeconds 60");
   });
 
   it("returns user denial message without error flag", async () => {

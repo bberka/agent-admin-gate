@@ -1,6 +1,11 @@
+import {
+  resolveWindowsDialogOptions,
+  type WindowsDialogOptions,
+} from "./config.js";
 import { assertWindows } from "./platform.js";
 import { executeWithApproval, type ToolResult } from "./executionFlow.js";
 import {
+  AUTO_CANCELED_PREFIX,
   DEFAULT_TIMEOUT_MS,
   NO_OUTPUT_MESSAGE,
   USER_DENIED_MESSAGE,
@@ -12,11 +17,19 @@ import {
   buildWrapperScript,
 } from "./windows/powershellScripts.js";
 
-export { DEFAULT_TIMEOUT_MS, NO_OUTPUT_MESSAGE, USER_DENIED_MESSAGE, type ToolResult };
+export {
+  AUTO_CANCELED_PREFIX,
+  DEFAULT_TIMEOUT_MS,
+  NO_OUTPUT_MESSAGE,
+  USER_DENIED_MESSAGE,
+  type ToolResult,
+  type WindowsDialogOptions,
+};
 
 export type RunAsAdminDeps = Partial<
   ExecutionDeps & {
     assertWindowsFn: () => void;
+    dialogOptions: Partial<WindowsDialogOptions>;
   }
 >;
 
@@ -25,7 +38,12 @@ export async function runAsAdmin(
   context: ApprovalContext,
   deps: RunAsAdminDeps = {}
 ): Promise<ToolResult> {
-  const { assertWindowsFn, ...executionDeps } = deps;
+  const { assertWindowsFn, dialogOptions, ...executionDeps } = deps;
+  const resolvedDialogOptions = resolveWindowsDialogOptions(
+    process.env,
+    [],
+    dialogOptions
+  );
 
   return executeWithApproval(
     command,
@@ -42,7 +60,8 @@ export async function runAsAdmin(
           paths.wrapperFile,
           paths.payloadFile,
           paths.outputFile,
-          paths.metaFile
+          paths.metaFile,
+          resolvedDialogOptions
         ),
       }),
     },

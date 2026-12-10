@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  AUTO_CANCELED_PREFIX,
   DEFAULT_TIMEOUT_MS,
   NO_OUTPUT_MESSAGE,
   USER_DENIED_MESSAGE,
@@ -175,7 +176,7 @@ export async function executeWithApproval(
 
     resolvedDeps.execSyncFn(prepared.invocation, {
       timeout: resolvedDeps.timeoutMs,
-      windowsHide: false,
+      windowsHide: true,
     });
 
     if (!resolvedDeps.existsSyncFn(paths.outputFile)) {
@@ -185,10 +186,18 @@ export async function executeWithApproval(
     }
 
     const result = resolvedDeps.readFileSyncFn(paths.outputFile, "utf8");
+    const trimmed = result.trim();
 
-    if (result.trim() === USER_DENIED_MESSAGE) {
+    if (trimmed === USER_DENIED_MESSAGE) {
       return {
         content: [{ type: "text", text: USER_DENIED_MESSAGE }],
+      };
+    }
+
+    if (trimmed.startsWith(AUTO_CANCELED_PREFIX)) {
+      return {
+        content: [{ type: "text", text: trimmed }],
+        isError: true,
       };
     }
 

@@ -1,3 +1,9 @@
+import {
+  DEFAULT_AUTO_CANCEL_SECONDS,
+  DEFAULT_BACKDROP,
+  type WindowsDialogOptions,
+} from "../config.js";
+
 // PowerShell wrapper that shows a UAC-styled WPF approval dialog and then runs
 // the payload elevated. Written with String.raw: do not use backticks or "${"
 // inside the script text.
@@ -17,11 +23,67 @@ const WRAPPER_SCRIPT = String.raw`param(
     # Show the dialog and run the payload without elevation (for testing).
     [switch]$DryRun,
 
+    # Cover all monitors with a dimmed backdrop and keep the dialog always on top.
+    [switch]$Backdrop,
+
+    # Auto-cancel the approval dialog after this many seconds (0 disables).
+    [int]$AutoCancelSeconds = 30,
+
     [int]$EnableDelayMs = 1500
 )
 
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing
-Add-Type -Namespace Native -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);'
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing, System.Windows.Forms
+Add-Type -Namespace Native -Name Win32 -MemberDefinition '
+[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+[DllImport("user32.dll", SetLastError = true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+[DllImport("user32.dll")] public static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
+[DllImport("user32.dll")] public static extern bool DeleteMenu(IntPtr hMenu, uint uPosition, uint uFlags);
+'
+
+function Set-AlwaysOnTop($win) {
+    if (-not $win) { return }
+    try {
+        $win.Topmost = $true
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        if ($h -ne [IntPtr]::Zero) {
+            [void][Native.Win32]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x0053)
+        }
+    } catch {}
+}
+
+function Lock-WindowPosition($win) {
+    if (-not $win) { return }
+    try {
+        $h = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+        if ($h -ne [IntPtr]::Zero) {
+            $menu = [Native.Win32]::GetSystemMenu($h, $false)
+            if ($menu -ne [IntPtr]::Zero) {
+                # Remove SC_MOVE (0xF010) and SC_SIZE (0xF000) so the dialog cannot be dragged or moved.
+                [void][Native.Win32]::DeleteMenu($menu, 0xF010, 0x0000)
+                [void][Native.Win32]::DeleteMenu($menu, 0xF000, 0x0000)
+            }
+        }
+    } catch {}
+}
+
+function Center-OnPrimaryDisplay($win) {
+    if (-not $win) { return }
+    $w = if ($win.ActualWidth -gt 0) { $win.ActualWidth } else { $win.Width }
+    $h = if ($win.ActualHeight -gt 0) { $win.ActualHeight } else { 420 }
+    $script:lockedLeft = [Math]::Round(([System.Windows.SystemParameters]::PrimaryScreenWidth - $w) / 2)
+    $script:lockedTop = [Math]::Round(([System.Windows.SystemParameters]::PrimaryScreenHeight - $h) / 2)
+    $win.Left = $script:lockedLeft
+    $win.Top = $script:lockedTop
+}
+
+function Set-BackdropsOnTop($backdrops) {
+    foreach ($entry in $backdrops) {
+        try {
+            $b = $entry.Bounds
+            [void][Native.Win32]::SetWindowPos($entry.Form.Handle, [IntPtr](-1), $b.X, $b.Y, $b.Width, $b.Height, 0x0050)
+        } catch {}
+    }
+}
 
 $rawCommand = Get-Content -LiteralPath $PayloadFile -Raw
 $meta = Get-Content -LiteralPath $MetaFile -Raw | ConvertFrom-Json
@@ -51,7 +113,7 @@ $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="User Account Control" Width="480" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" ShowInTaskbar="True"
+        WindowStartupLocation="Manual" ResizeMode="NoResize" ShowInTaskbar="True"
         Topmost="True" FontFamily="Segoe UI" FontSize="12" Background="@Bg@" Foreground="@Fg@">
   <Window.Resources>
     <Style x:Key="Btn" TargetType="Button">
@@ -144,6 +206,8 @@ $xaml = @'
 
     <Border Grid.Row="2" Background="@Footer@" Padding="20,14">
       <DockPanel LastChildFill="False">
+        <TextBlock x:Name="CountdownText" DockPanel.Dock="Left" VerticalAlignment="Center"
+                   Foreground="@Sub@" FontSize="12"/>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="YesButton" Style="{StaticResource Btn}" Background="@Accent@" Foreground="@AccentFg@" BorderBrush="@Accent@" IsEnabled="False" Content="Yes"/>
           <Button x:Name="NoButton" Style="{StaticResource Btn}" IsEnabled="False" Content="No"/>
@@ -172,18 +236,63 @@ try {
 } catch {}
 
 $script:approved = $false
+$script:timedOut = $false
 $yes = $window.FindName('YesButton')
 $no = $window.FindName('NoButton')
+$countdownText = $window.FindName('CountdownText')
 $yes.Add_Click({ $script:approved = $true; $window.Close() })
 $no.Add_Click({ $window.Close() })
 $window.Add_KeyDown({ if ($_.Key -eq 'Escape') { $window.Close() } })
 
+$backdrops = @()
+if ($Backdrop) {
+    foreach ($screen in [System.Windows.Forms.Screen]::AllScreens) {
+        $f = New-Object System.Windows.Forms.Form
+        $f.FormBorderStyle = 'None'
+        $f.StartPosition = 'Manual'
+        $f.Bounds = $screen.Bounds
+        $f.BackColor = [System.Drawing.Color]::Black
+        $f.Opacity = 0.65
+        $f.ShowInTaskbar = $false
+        $f.TopMost = $true
+        $f.Add_Activated({ Set-AlwaysOnTop $window })
+        $f.Add_MouseDown({ Set-AlwaysOnTop $window })
+        $f.Show()
+        $backdrops += @{ Form = $f; Bounds = $screen.Bounds }
+    }
+    Set-BackdropsOnTop $backdrops
+}
+
+$script:lockedLeft = $null
+$script:lockedTop = $null
+Center-OnPrimaryDisplay $window
+
 $window.Add_SourceInitialized({
     $handle = (New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
     $dark = [int]$c.Dark
-    [void][Native.Dwm]::DwmSetWindowAttribute($handle, 20, [ref]$dark, 4)
+    [void][Native.Win32]::DwmSetWindowAttribute($handle, 20, [ref]$dark, 4)
     $round = 2
-    [void][Native.Dwm]::DwmSetWindowAttribute($handle, 33, [ref]$round, 4)
+    [void][Native.Win32]::DwmSetWindowAttribute($handle, 33, [ref]$round, 4)
+    Lock-WindowPosition $window
+    Center-OnPrimaryDisplay $window
+    Set-AlwaysOnTop $window
+})
+$window.Add_ContentRendered({
+    Center-OnPrimaryDisplay $window
+    if ($backdrops.Count -gt 0) { Set-BackdropsOnTop $backdrops }
+    Set-AlwaysOnTop $window
+})
+$window.Add_LocationChanged({
+    if ($null -ne $script:lockedLeft -and $null -ne $script:lockedTop) {
+        if ([Math]::Abs($window.Left - $script:lockedLeft) -gt 0.5 -or [Math]::Abs($window.Top - $script:lockedTop) -gt 0.5) {
+            $window.Left = $script:lockedLeft
+            $window.Top = $script:lockedTop
+        }
+    }
+})
+$window.Add_Deactivated({
+    if ($backdrops.Count -gt 0) { Set-BackdropsOnTop $backdrops }
+    Set-AlwaysOnTop $window
 })
 
 # Buttons stay disabled briefly so a stray keystroke or click aimed at another
@@ -193,10 +302,49 @@ $timer.Interval = [TimeSpan]::FromMilliseconds($EnableDelayMs)
 $timer.Add_Tick({ $timer.Stop(); $yes.IsEnabled = $true; $no.IsEnabled = $true })
 $timer.Start()
 
-[void]$window.ShowDialog()
+$countdownTimer = $null
+$script:remainingSeconds = $AutoCancelSeconds
+if ($AutoCancelSeconds -gt 0) {
+    $countdownText.Text = "Auto-cancel in " + $script:remainingSeconds + "s | Esc to deny"
+} else {
+    $countdownText.Text = "Esc or close to deny"
+}
+if ($AutoCancelSeconds -gt 0 -or $Backdrop) {
+    $countdownTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $countdownTimer.Interval = [TimeSpan]::FromSeconds(1)
+    $countdownTimer.Add_Tick({
+        if ($backdrops.Count -gt 0) { Set-BackdropsOnTop $backdrops }
+        Set-AlwaysOnTop $window
+        if ($AutoCancelSeconds -gt 0) {
+            $script:remainingSeconds--
+            if ($script:remainingSeconds -le 0) {
+                $countdownTimer.Stop()
+                $script:timedOut = $true
+                $window.Close()
+                return
+            }
+            $countdownText.Text = "Auto-cancel in " + $script:remainingSeconds + "s | Esc to deny"
+        }
+    })
+    $countdownTimer.Start()
+}
+
+try {
+    [void]$window.ShowDialog()
+} finally {
+    $timer.Stop()
+    if ($countdownTimer) { $countdownTimer.Stop() }
+    foreach ($entry in $backdrops) {
+        try { $entry.Form.Close(); $entry.Form.Dispose() } catch {}
+    }
+}
 
 if (-not $script:approved) {
-    Set-Content -LiteralPath $OutputFile -Value "Execution denied by user." -Encoding utf8
+    if ($script:timedOut) {
+        Set-Content -LiteralPath $OutputFile -Value ("Execution auto-canceled: no response within " + $AutoCancelSeconds + "s.") -Encoding utf8
+    } else {
+        Set-Content -LiteralPath $OutputFile -Value "Execution denied by user." -Encoding utf8
+    }
     return
 }
 
@@ -212,9 +360,9 @@ $psArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden'
             '-PayloadFile', $PayloadFile, '-OutputFile', $OutputFile, '-WorkDir', [string]$meta.cwd)
 try {
     if ($DryRun) {
-        Start-Process powershell -ArgumentList $psArgs -Wait
+        Start-Process powershell -ArgumentList $psArgs -WindowStyle Hidden -Wait
     } else {
-        Start-Process powershell -ArgumentList $psArgs -Verb RunAs -Wait
+        Start-Process powershell -ArgumentList $psArgs -Verb RunAs -WindowStyle Hidden -Wait
     }
 } catch {
     Set-Content -LiteralPath $OutputFile -Value ("Elevation failed: " + $_.Exception.Message) -Encoding utf8
@@ -230,7 +378,20 @@ export function buildWrapperInvocation(
   wrapperFile: string,
   payloadFile: string,
   outputFile: string,
-  metaFile: string
+  metaFile: string,
+  options: Partial<WindowsDialogOptions> = {}
 ): string {
-  return `powershell -NoProfile -ExecutionPolicy Bypass -File "${wrapperFile}" -PayloadFile "${payloadFile}" -OutputFile "${outputFile}" -MetaFile "${metaFile}"`;
+  const backdrop = options.backdrop ?? DEFAULT_BACKDROP;
+  const autoCancelSeconds = Math.max(
+    0,
+    Math.floor(options.autoCancelSeconds ?? DEFAULT_AUTO_CANCEL_SECONDS)
+  );
+  const modeArgs = [
+    backdrop ? "-Backdrop" : "",
+    `-AutoCancelSeconds ${autoCancelSeconds}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${wrapperFile}" -PayloadFile "${payloadFile}" -OutputFile "${outputFile}" -MetaFile "${metaFile}" ${modeArgs}`;
 }

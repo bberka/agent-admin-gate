@@ -4,6 +4,7 @@ import type { chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync } f
 export const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const USER_DENIED_MESSAGE = "Execution denied by user.";
+export const AUTO_CANCELED_PREFIX = "Execution auto-canceled:";
 export const NO_OUTPUT_MESSAGE =
   "Execution finished, but no output was logged.";
 

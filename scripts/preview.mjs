@@ -1,12 +1,15 @@
 // Opens the real approval dialog with sample data. Nothing is elevated:
 // the wrapper runs in -DryRun mode and executes the payload as a normal user.
-//   npm run preview                 random sample
-//   npm run preview -- dark         force theme (light|dark)
-//   npm run preview -- dark 2       pick sample by index
+//   npm run preview                               random sample (backdrop + 30s auto-cancel)
+//   npm run preview -- dark                       force theme (light|dark)
+//   npm run preview -- dark 2                     pick sample by index
+//   npm run preview -- --no-backdrop              disable full-screen backdrop
+//   npm run preview -- --auto-cancel-seconds 60   configure auto-cancel countdown (0 disables)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveWindowsDialogOptions } from "../dist/config.js";
 import { buildWrapperScript } from "../dist/windows/powershellScripts.js";
 
 const samples = [
@@ -29,8 +32,21 @@ const samples = [
   { command: "Get-Date", reason: "", agent: "", model: "", thread: "", cwd: "C:\\" },
 ];
 
-const theme = ["light", "dark"].includes(process.argv[2]) ? process.argv[2] : "auto";
-const idxArg = Number(process.argv[3]);
+const cliArgs = process.argv.slice(2);
+const dialogOptions = resolveWindowsDialogOptions(process.env, cliArgs);
+const positional = [];
+for (let i = 0; i < cliArgs.length; i++) {
+  const arg = cliArgs[i];
+  if (arg === "--auto-cancel-seconds") {
+    i++;
+    continue;
+  }
+  if (arg.startsWith("--")) continue;
+  positional.push(arg);
+}
+
+const theme = ["light", "dark"].includes(positional[0]) ? positional[0] : "auto";
+const idxArg = Number(positional[1]);
 const sample = samples[Number.isInteger(idxArg) && samples[idxArg] ? idxArg : Math.floor(Math.random() * samples.length)];
 
 const dir = mkdtempSync(join(tmpdir(), "agent-admin-gate-preview-"));
@@ -40,9 +56,17 @@ writeFileSync(payload, sample.command, "utf8");
 const { command, ...ctx } = sample;
 writeFileSync(meta, JSON.stringify(ctx), "utf8");
 
+const psArgs = [
+  "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+  "-File", wrapper,
+  "-PayloadFile", payload, "-OutputFile", output, "-MetaFile", meta,
+  "-Theme", theme, "-DryRun",
+  ...(dialogOptions.backdrop ? ["-Backdrop"] : []),
+  "-AutoCancelSeconds", String(dialogOptions.autoCancelSeconds),
+];
+
 try {
-  execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper,
-    "-PayloadFile", payload, "-OutputFile", output, "-MetaFile", meta, "-Theme", theme, "-DryRun"], { stdio: "inherit" });
+  execFileSync("powershell", psArgs, { stdio: "inherit", windowsHide: true });
   console.log("\nResult:\n" + (existsSync(output) ? readFileSync(output, "utf8") : "(no output)"));
 } finally {
   rmSync(dir, { recursive: true, force: true });

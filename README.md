@@ -2,7 +2,16 @@
 
 Fork of [Jon2G/cursor_admin_mcp](https://github.com/Jon2G/cursor_admin_mcp). On Windows, `run_as_admin` now shows a UAC-styled approval dialog that tells you who is asking and why, instead of a bare Yes/No box.
 
-The dialog shows: agent, model, thread, working directory, the agent's stated reason, and the exact command. It follows your Windows light/dark setting. The buttons stay disabled for 1.5 s and nothing is focused, so a stray keystroke cannot approve it. Esc or closing the window denies.
+The dialog shows: agent, model, thread, working directory, the agent's stated reason, and the exact command. It follows your Windows light/dark setting, runs windowless (no flashing PowerShell console), renders with a full-screen dimmed backdrop always on top across monitors, and auto-cancels after a 30s countdown if you do not respond. The buttons stay disabled for 1.5 s and nothing is focused, so a stray keystroke cannot approve it. Esc or closing the window denies.
+
+### Dialog options
+
+Configure via environment variables or CLI flags passed to `dist/index.js` (CLI flags override env vars):
+
+| Option | Env var | CLI flag | Default |
+|--------|---------|----------|---------|
+| Full-screen backdrop + always-on-top | `AGENT_ADMIN_GATE_BACKDROP=1\|0` | `--backdrop` / `--no-backdrop` | Enabled (`1`) |
+| Auto-cancel countdown (seconds, `0` disables) | `AGENT_ADMIN_GATE_AUTO_CANCEL_SECONDS=30` | `--auto-cancel-seconds <n>` / `--no-auto-cancel` | `30` |
 
 `run_as_admin` takes `command`, `reason`, `cwd`, `agent`, `model` and `thread`, all required. The agent fills in the last four itself, so treat them as self-reported, not verified. Add a rule to your agent instructions telling it to fill them in honestly.
 

@@ -15,7 +15,7 @@ describe("powershellScripts", () => {
     expect(script).toContain("Set-Content -LiteralPath $OutputFile");
   });
 
-  it("buildWrapperScript includes WPF approval and RunAs elevation", () => {
+  it("buildWrapperScript includes WPF approval, backdrop, always-on-top, countdown, and windowless RunAs elevation", () => {
     const script = buildWrapperScript();
 
     expect(script).toContain("Add-Type -AssemblyName PresentationFramework");
@@ -24,7 +24,16 @@ describe("powershellScripts", () => {
     expect(script).toContain("Agent");
     expect(script).toContain("Running in");
     expect(script).toContain("Reason");
-    expect(script).toContain("-Verb RunAs");
+    expect(script).toContain("[switch]$Backdrop");
+    expect(script).toContain("[int]$AutoCancelSeconds = 30");
+    expect(script).toContain("Screen]::AllScreens");
+    expect(script).toContain("SetWindowPos");
+    expect(script).toContain("DeleteMenu");
+    expect(script).toContain("PrimaryScreenWidth");
+    expect(script).toContain("Add_LocationChanged");
+    expect(script).toContain("Auto-cancel in ");
+    expect(script).toContain("Execution auto-canceled: no response within ");
+    expect(script).toContain("-Verb RunAs -WindowStyle Hidden -Wait");
     expect(script).toContain("Execution denied by user.");
   });
 
@@ -35,15 +44,33 @@ describe("powershellScripts", () => {
     expect(script).toContain("Out-File -LiteralPath $OutputFile");
   });
 
-  it("buildWrapperInvocation passes file arguments", () => {
+  it("buildWrapperInvocation passes windowless flags, backdrop, and auto-cancel defaults", () => {
     const invocation = buildWrapperInvocation(
       "C:\\temp\\wrapper.ps1",
       "C:\\temp\\payload.ps1",
-      "C:\\temp\\output.log"
+      "C:\\temp\\output.log",
+      "C:\\temp\\meta.json"
     );
 
+    expect(invocation).toContain("-WindowStyle Hidden");
     expect(invocation).toContain('-File "C:\\temp\\wrapper.ps1"');
     expect(invocation).toContain('-PayloadFile "C:\\temp\\payload.ps1"');
     expect(invocation).toContain('-OutputFile "C:\\temp\\output.log"');
+    expect(invocation).toContain('-MetaFile "C:\\temp\\meta.json"');
+    expect(invocation).toContain("-Backdrop");
+    expect(invocation).toContain("-AutoCancelSeconds 30");
+  });
+
+  it("buildWrapperInvocation respects custom backdrop and auto-cancel options", () => {
+    const invocation = buildWrapperInvocation(
+      "C:\\temp\\wrapper.ps1",
+      "C:\\temp\\payload.ps1",
+      "C:\\temp\\output.log",
+      "C:\\temp\\meta.json",
+      { backdrop: false, autoCancelSeconds: 60 }
+    );
+
+    expect(invocation).not.toContain("-Backdrop");
+    expect(invocation).toContain("-AutoCancelSeconds 60");
   });
 });
